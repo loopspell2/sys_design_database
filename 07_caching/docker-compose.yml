@@ -1,0 +1,9 @@
+# 07_caching/docker-compose.yml
+# Runs a single Redis server for the caching demos.
+
+services:
+  redis:
+    image: redis:7 # official Redis image, version 7
+    container_name: redis_cache # fixed name so it is easy to find
+    ports:
+      - "6379:6379" # host port : container port
