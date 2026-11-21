@@ -1,0 +1,48 @@
+# 09_failover/docker-compose.yml
+# A separate primary + replica just for the failover demo.
+
+services:
+  fo_primary:
+    image: postgres:16
+    container_name: fo_primary
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: failover_db
+    ports:
+      - "5451:5432"
+    command: >
+      postgres
+      -c wal_level=replica
+      -c max_wal_senders=5
+      -c hot_standby=on
+    volumes:
+      # Init scripts run once, on the first start of an empty volume
+      - ./init:/docker-entrypoint-initdb.d
+      - fo_primary_data:/var/lib/postgresql/data
+
+  fo_replica:
+    image: postgres:16
+    container_name: fo_replica
+    depends_on:
+      - fo_primary
+    environment:
+      PGPASSWORD: repl_pass
+    ports:
+      - "5452:5432"
+    user: postgres
+    entrypoint: >
+      bash -c "
+      if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+        until pg_basebackup -h fo_primary -U replicator -D /var/lib/postgresql/data -R -X stream; do
+          echo 'waiting for primary...'; sleep 2;
+        done;
+      fi;
+      chmod 700 /var/lib/postgresql/data;
+      exec postgres -c hot_standby=on
+      "
+    volumes:
+      - fo_replica_data:/var/lib/postgresql/data
+
+volumes:
+  fo_primary_data:
+  fo_replica_data:
